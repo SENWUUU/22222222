@@ -1,0 +1,66 @@
+1. 数据准备与有效区掩膜
+n_years = 25;
+start_year = 2000;
+rows = []; cols = [];
+data_cube = [];
+
+for i = 1:n_years
+    fname = ['E:\hhhhhhhhhhhhhhhhhh\2000-2024resi\RSEI_' num2str(start_year+i-1) '.tif'];
+    tmp = imread(fname);
+    if isempty(data_cube)
+        [rows, cols] = size(tmp);
+        data_cube = zeros(rows, cols, n_years);
+    end
+    data_cube(:, :, i) = double(tmp);
+end
+
+% 有效区掩膜（这里以第一年RSEI>0为例）
+mask = data_cube(:,:,1) > 0;
+n_pixel = rows * cols;
+2. 重组数据为时序矩阵
+rsei_mat = reshape(data_cube, n_pixel, n_years)'; % 25 x 像元数
+
+% 掩膜展开
+mask_vec = reshape(mask, n_pixel, 1);
+3. 只分析有效像元
+valid_index = find(mask_vec); % 有效区像元编号
+breaks_mat = zeros(n_pixel,1); % 初始化
+
+for idx = 1:length(valid_index)
+    px = valid_index(idx);
+    y = rsei_mat(:, px);
+    if all(y == 0) || all(isnan(y))
+        breaks_mat(px) = -1; % 标记异常
+        continue;
+    end
+    try
+        result = beast(y, 'season', 'none', 'level', 'change');
+        if isfield(result, 'changepoints') && ~isempty(result.changepoints)
+            cp_idx = result.changepoints(1);
+            breaks_mat(px) = start_year + cp_idx - 1;
+        else
+            breaks_mat(px) = 0; % 无突变
+        end
+    catch
+        breaks_mat(px) = -1; % 异常
+    end
+end
+4.结果空间还原与保存
+breaks_img = reshape(breaks_mat, rows, cols);
+
+% 保存前确保文件夹存在
+save_folder = 'E:\hhhhhhhhhhhhhhhhhh\2000-2024resi\result';
+if ~exist(save_folder, 'dir')
+    mkdir(save_folder);
+end
+
+% 用原始影像地理参考信息
+ref = georasterref('RasterSize', [rows cols], ... 
+    'LatitudeLimits', [0 1], 'LongitudeLimits', [0 1]); % 可改为真实地理范围
+geotiffwrite(fullfile(save_folder, 'breaks_year.tif'), breaks_img, ref);
+
+% 可视化
+figure;
+imagesc(breaks_img);
+colorbar;
+title('2000-2024年RSEI突变点年份分布（0=无突变，-1=异常/无效区）');

@@ -1,0 +1,84 @@
+Sen
+lear;
+clc;
+[a,R]=geotiffread("H:\项目中间处理部分\mk合肥（投影）\2000.tif");%先导入投影信息
+info=geotiffinfo("H:\项目中间处理部分\mk合肥（投影）\2000.tif");
+[m,n]=size(a);
+cd=2022-2000+1;%根据自己的数据时间跨度修改
+datasum=zeros(m*n,cd)+NaN; 
+k=1;
+for year=2000:2022 %起始年份
+    filename=['H:\项目中间处理部分\mk合肥（投影）\',int2str(year),'.tif'];
+    data=importdata(filename);
+    data=reshape(data,m*n,1);
+    datasum(:,k)=data;
+    k=k+1;
+end
+result=zeros(m,n)+NaN;
+for i=1:size(datasum,1)
+    data=datasum(i,:);
+    if min(data)>0 %根据自己数据有效值修改，我这里的有效值必须大于-1
+        valuesum=[];
+        for k1=2:cd
+            for k2=1:(k1-1)
+                cz=data(k1)-data(k2);
+                jl=k1-k2;
+                value=cz./jl;
+                valuesum=[valuesum;value];
+            end
+        end
+        value=median(valuesum);
+        result(i)=value;
+    end
+end
+filename=["H:\项目结果部分\mk分析（合肥）"];%输出sen趋势图像的位置
+geotiffwrite(filename,result,R,'GeoKeyDirectoryTag',info.GeoTIFFTags.GeoKeyDirectoryTag)
+
+MK
+clear
+[a,R]=geotiffread("H:\项目中间处理部分\mk合肥（投影）\2018.tif");%先导入投影信息
+info=geotiffinfo("H:\项目中间处理部分\mk合肥（投影）\2018.tif");
+[m,n]=size(a);
+cd=2022-2000+1;       %23年，时间跨度  
+datasum=zeros(m*n,cd)+NaN; 
+p=1;
+for year=2000:2022     %起始年份
+     filename=['H:\项目中间处理部分\mk合肥（投影）\',int2str(year),'.tif'];
+    data=importdata(filename);
+    data=reshape(data,m*n,1);
+    datasum(:,p)=data;         
+    p=p+1;
+end
+sresult=zeros(m,n)+NaN;
+for i=1:size(datasum,1)        
+    data=datasum(i,:);
+    if min(data)>0       % 有效格点判定，我这里有效值在0以上
+        sgnsum=[];  
+        for k=2:cd
+            for j=1:(k-1)
+                sgn=data(k)-data(j);
+                if sgn>0
+                    sgn=1;
+                else
+                    if sgn<0
+                        sgn=-1;
+                    else
+                        sgn=0;
+                    end
+                end
+                sgnsum=[sgnsum;sgn];
+            end
+        end  
+        add=sum(sgnsum);
+        sresult(i)=add; 
+    end
+end
+vars=cd*(cd-1)*(2*cd+5)/18;
+zc=zeros(m,n)+NaN;
+sy=find(sresult==0);
+zc(sy)=0;
+sy=find(sresult>0);
+zc(sy)=(sresult(sy)-1)./sqrt(vars);
+sy=find(sresult<0);
+zc(sy)=(sresult(sy)+1)./sqrt(vars);
+geotiffwrite("H:\项目结果部分\mk分析（合肥）\mk检验.tif",zc,R,'GeoKeyDirectoryTag',info.GeoTIFFTags.GeoKeyDirectoryTag); %注意修改路径
